@@ -85,7 +85,6 @@ public class MainActivity extends Activity {
     private SeekBar volumeBar;
     private TextView muteIcon;
     private TextView volumeNumber;
-    private TextView dockVolumeLabel;
 
     /** Keeps the slider in step when volume changes elsewhere (steering wheel, knob, CarPlay). */
     private final BroadcastReceiver volumeReceiver = new BroadcastReceiver() {
@@ -201,10 +200,6 @@ public class MainActivity extends Activity {
 
     private View dockItem(String title, int icon, boolean active, Runnable task) {
         LinearLayout item = command(title, icon, 30, true);
-        if (title.equals("Volume")) {
-            dockVolumeLabel = (TextView) item.getChildAt(1);
-            dockVolumeLabel.setText("Volume " + audio.getStreamVolume(STREAM));
-        }
         action(item, active ? 0xff303132 : PANEL, task);
         item.setSelected(active);
         dock.addView(item, new LinearLayout.LayoutParams(0, -1, 1));
@@ -428,7 +423,6 @@ public class MainActivity extends Activity {
 
     private void showVolume(int v) {
         volumeNumber.setText(String.valueOf(v));
-        if (dockVolumeLabel != null) dockVolumeLabel.setText("Volume " + v);
         muteIcon.setText(v == 0 ? "Unmute" : "Mute");
     }
 
