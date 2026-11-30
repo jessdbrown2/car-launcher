@@ -85,6 +85,7 @@ public class MainActivity extends Activity {
     private SeekBar volumeBar;
     private TextView muteIcon;
     private TextView volumeNumber;
+    private TextView dockVolumeLabel;
 
     /** Keeps the slider in step when volume changes elsewhere (steering wheel, knob, CarPlay). */
     private final BroadcastReceiver volumeReceiver = new BroadcastReceiver() {
@@ -114,7 +115,7 @@ public class MainActivity extends Activity {
         root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
         dock = new LinearLayout(this);
         dock.setBackgroundColor(PANEL);
-        root.addView(dock, new LinearLayout.LayoutParams(-1, dp(82)));
+        root.addView(dock, new LinearLayout.LayoutParams(-1, dp(100)));
         setContentView(root);
         go(Page.HOME);
     }
@@ -165,13 +166,15 @@ public class MainActivity extends Activity {
 
     private LinearLayout command(String title, int icon, int size, boolean centered) {
         LinearLayout row = new LinearLayout(this);
-        row.setPadding(dp(20), 0, dp(20), 0);
+        row.setPadding(dp(12), 0, dp(12), 0);
         row.setGravity(centered ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
         ImageView glyph = new ImageView(this);
         glyph.setImageResource(icon);
         row.addView(glyph, new LinearLayout.LayoutParams(dp(size+4), dp(size+4)));
         TextView name = label(title, size);
-        name.setPadding(dp(16), 0, 0, 0);
+        name.setPadding(dp(12), 0, 0, 0);
+        name.setSingleLine(true);
+        name.setAutoSizeTextTypeUniformWithConfiguration(size - 4, size, 1, TypedValue.COMPLEX_UNIT_SP);
         row.addView(name);
         return row;
     }
@@ -197,7 +200,11 @@ public class MainActivity extends Activity {
     }
 
     private View dockItem(String title, int icon, boolean active, Runnable task) {
-        LinearLayout item = command(title, icon, 24, true);
+        LinearLayout item = command(title, icon, 30, true);
+        if (title.equals("Volume")) {
+            dockVolumeLabel = (TextView) item.getChildAt(1);
+            dockVolumeLabel.setText("Volume " + audio.getStreamVolume(STREAM));
+        }
         action(item, active ? 0xff303132 : PANEL, task);
         item.setSelected(active);
         dock.addView(item, new LinearLayout.LayoutParams(0, -1, 1));
@@ -213,22 +220,22 @@ public class MainActivity extends Activity {
         int[] icons = {R.drawable.dash_carplay, R.drawable.dash_radio, R.drawable.dash_bluetooth};
         for (int i = 0; i < icons.length; i++) {
             final int idx = i;
-            LinearLayout source = command(TILE_NAMES[i], icons[i], 38, false);
+            LinearLayout source = command(TILE_NAMES[i], icons[i], 48, false);
             source.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
             TextView arrow = label("›", 34);
             arrow.setTextColor(MUTED);
             source.addView(arrow);
             action(source, BG, () -> launch(tileComponent(idx), TILE_NAMES[idx]));
             source.setOnLongClickListener(v -> { pickAppForTile(idx); return true; });
-            sources.addView(source, new LinearLayout.LayoutParams(-1, dp(104)));
+            sources.addView(source, new LinearLayout.LayoutParams(-1, dp(128)));
             if (i < icons.length - 1) {
                 View divider = new View(this);
                 divider.setBackgroundColor(0xff343536);
                 sources.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
             }
         }
-        home.addView(sources, new LinearLayout.LayoutParams(0, -2, 1.05f));
-        home.addView(buildClock(), new LinearLayout.LayoutParams(0, -1, 1));
+        home.addView(sources, new LinearLayout.LayoutParams(0, -2, 2f));
+        home.addView(buildClock(), new LinearLayout.LayoutParams(0, -1, 3f));
         content.addView(home);
     }
 
@@ -291,23 +298,23 @@ public class MainActivity extends Activity {
         time.setFormat12Hour("h:mm");
         time.setFormat24Hour("H:mm");
         time.setSingleLine(true);
-        time.setAutoSizeTextTypeUniformWithConfiguration(48, 145, 2, TypedValue.COMPLEX_UNIT_SP);
+        time.setAutoSizeTextTypeUniformWithConfiguration(48, 210, 2, TypedValue.COMPLEX_UNIT_SP);
         time.setTextColor(TEXT);
         time.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         time.setIncludeFontPadding(false);
         time.setGravity(Gravity.CENTER);
 
         TextClock date = new TextClock(this);
-        date.setFormat12Hour("EEEE, MMMM d");
-        date.setFormat24Hour("EEEE, MMMM d");
-        date.setTextSize(TypedValue.COMPLEX_UNIT_SP, 27);
+        date.setFormat12Hour("EEEE\nMMMM d");
+        date.setFormat24Hour("EEEE\nMMMM d");
+        date.setTextSize(TypedValue.COMPLEX_UNIT_SP, 40);
         date.setTextColor(MUTED);
         date.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         date.setIncludeFontPadding(false);
         date.setGravity(Gravity.CENTER);
         date.setPadding(0, dp(8), 0, 0);
 
-        col.addView(time, new LinearLayout.LayoutParams(-1, dp(164)));
+        col.addView(time, new LinearLayout.LayoutParams(-1, dp(250)));
         col.addView(date);
         area.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
@@ -421,6 +428,7 @@ public class MainActivity extends Activity {
 
     private void showVolume(int v) {
         volumeNumber.setText(String.valueOf(v));
+        if (dockVolumeLabel != null) dockVolumeLabel.setText("Volume " + v);
         muteIcon.setText(v == 0 ? "Unmute" : "Mute");
     }
 
@@ -456,10 +464,10 @@ public class MainActivity extends Activity {
     }
 
     private void item(LinearLayout rows, String title, Runnable task) {
-        TextView v = label(title, 24);
+        TextView v = label(title, 30);
         v.setPadding(dp(20), 0, dp(20), 0);
         action(v, PANEL, task);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(64));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(76));
         lp.bottomMargin = dp(2);
         rows.addView(v, lp);
     }
@@ -517,14 +525,14 @@ public class MainActivity extends Activity {
                 CheckBox check = new CheckBox(this);
                 check.setText(app.loadLabel(getPackageManager()));
                 check.setTextColor(TEXT);
-                check.setTextSize(22);
+                check.setTextSize(28);
                 check.setButtonTintList(ColorStateList.valueOf(MUTED));
                 check.setChecked(selected.contains(id));
                 check.setOnCheckedChangeListener((button, checked) -> {
                     if (checked) selected.add(id); else selected.remove(id);
                     prefs.edit().putStringSet("visible_apps", new HashSet<>(selected)).apply();
                 });
-                rows.addView(check, new LinearLayout.LayoutParams(-1, dp(60)));
+                rows.addView(check, new LinearLayout.LayoutParams(-1, dp(72)));
             }
             return;
         }
