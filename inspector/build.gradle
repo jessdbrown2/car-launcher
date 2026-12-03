@@ -7,9 +7,19 @@ android {
         applicationId 'com.jessica.carinspector'
         minSdk 30
         targetSdk 35
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
     }
+    signingConfigs {
+        // Same fixed key as the launcher, so future inspector builds install over each other.
+        fixed {
+            storeFile file('../launcher/signing.keystore')
+            storePassword 'carlauncher'
+            keyAlias 'launcher'
+            keyPassword 'carlauncher'
+        }
+    }
+    buildTypes { debug { signingConfig signingConfigs.fixed } }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

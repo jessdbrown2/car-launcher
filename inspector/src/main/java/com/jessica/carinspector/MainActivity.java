@@ -1,6 +1,15 @@
 package com.jessica.carinspector;
 
 import android.Manifest;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.pm.ApplicationInfo;
+import android.os.Environment;
+import android.provider.MediaStore;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.NotificationManager;
@@ -98,8 +107,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.addView(button("Refresh", () -> render()));
-        bar.addView(button("1. Allow Bluetooth", () ->
-                requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, 1)));
+        bar.addView(button("Export an app", this::exportPicker));
         bar.addView(button("2. Music access", this::openNotificationAccess));
         bar.addView(button("3. Brightness access", () -> safeStart(new Intent(
                 Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + getPackageName())))));
@@ -406,6 +414,87 @@ public class MainActivity extends Activity implements SensorEventListener {
         i.putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
                 new ComponentName(this, MediaListener.class).flattenToString());
         if (!safeStart(i)) safeStart(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+    }
+
+    // ---------- Export an app (copies its APK into Downloads/CarInspector) ----------
+
+    private static final String[] RADIO_HINTS = {"radio", "tuner", "fm", "acloud", "xyauto", "xygala", "dab"};
+
+    private static boolean radioRelated(String pkg) {
+        String p = pkg.toLowerCase(java.util.Locale.US);
+        for (String h : RADIO_HINTS) if (p.contains(h)) return true;
+        return false;
+    }
+
+    private void exportPicker() {
+        final PackageManager pm = getPackageManager();
+        final List<ApplicationInfo> apps = new ArrayList<>(pm.getInstalledApplications(0));
+        Collections.sort(apps, (a, b) -> {
+            boolean ra = radioRelated(a.packageName), rb = radioRelated(b.packageName);
+            if (ra != rb) return ra ? -1 : 1;
+            return a.packageName.compareToIgnoreCase(b.packageName);
+        });
+        String[] labels = new String[apps.size()];
+        for (int i = 0; i < apps.size(); i++) {
+            ApplicationInfo ai = apps.get(i);
+            labels[i] = (radioRelated(ai.packageName) ? "\u2605 " : "") + ai.loadLabel(pm) + "  \u2014  " + ai.packageName;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Export which app? (\u2605 = radio-related)")
+                .setItems(labels, (d, which) -> exportApp(apps.get(which)))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void exportApp(final ApplicationInfo ai) {
+        Toast.makeText(this, "Exporting " + ai.packageName + "\u2026", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            List<File> files = new ArrayList<>();
+            files.add(new File(ai.sourceDir));
+            if (ai.splitSourceDirs != null) for (String s : ai.splitSourceDirs) files.add(new File(s));
+            // Pre-compiled code some stereos keep next to the APK (oat/arm64/*.odex, *.vdex).
+            File oat = new File(new File(ai.sourceDir).getParentFile(), "oat");
+            File[] arches = oat.listFiles();
+            if (arches != null) for (File arch : arches) {
+                File[] inner = arch.listFiles();
+                if (inner != null) for (File x : inner) files.add(x);
+            }
+            int ok = 0;
+            StringBuilder failed = new StringBuilder();
+            for (File src : files) {
+                String name = ai.packageName + "__" + src.getName();
+                if (copyToDownloads(src, name)) ok++;
+                else failed.append("\n").append(src.getPath());
+            }
+            final String msg = ok > 0
+                    ? "Saved " + ok + " file(s) to Downloads/CarInspector" + (failed.length() > 0 ? "\nCouldn't read:" + failed : "")
+                    : "Couldn't read this app's files:" + failed;
+            runOnUiThread(() -> new android.app.AlertDialog.Builder(this)
+                    .setTitle(ai.packageName)
+                    .setMessage(msg + "\n\nLocation on stereo: " + ai.sourceDir)
+                    .setPositiveButton("OK", null)
+                    .show());
+        }).start();
+    }
+
+    private boolean copyToDownloads(File src, String name) {
+        if (!src.isFile() || !src.canRead()) return false;
+        ContentResolver cr = getContentResolver();
+        ContentValues cv = new ContentValues();
+        cv.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+        cv.put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream");
+        cv.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/CarInspector");
+        Uri out = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+        if (out == null) return false;
+        try (InputStream in = new FileInputStream(src); OutputStream os = cr.openOutputStream(out)) {
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+            return true;
+        } catch (Exception e) {
+            try { cr.delete(out, null, null); } catch (Exception ignored) { }
+            return false;
+        }
     }
 
     private boolean safeStart(Intent i) {
